@@ -9,22 +9,6 @@ ordre des instructions et cache, `.dockerignore`, et réduction de la taille des
 > se téléchargent normalement : les tailles du tableau de l'exercice 6 ont été
 > mesurées sur la VM avec `docker pull` puis `docker images`.
 
-## Lancer le TP sur ton PC
-
-Ouvre **Git Bash** (installé avec Git) pour les commandes `docker`, `grep`
-et `npm`. Attention : `time` ne marche pas dans Git Bash sur Windows, il
-appelle l'horloge Windows au lieu du chronomètre. Pour mesurer un temps,
-utilise PowerShell avec `Measure-Command { ... }` (voir exercice 2).
-
-```bash
-cd "Documents/Dev Projects/devops-tp-dockerfile-zayd"
-git pull origin main
-```
-
-Ensuite, fais les exercices dans l'ordre, un par un : chaque section ci-dessous
-donne les commandes exactes et le résultat attendu. Quand un exercice est fini,
-nettoie avec `docker rm -f <nom>` avant de passer au suivant. Les captures
-d'écran à prendre pour le README sont listées tout en bas.
 
 ## Structure
 
