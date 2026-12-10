@@ -11,9 +11,10 @@ ordre des instructions et cache, `.dockerignore`, et réduction de la taille des
 
 ## Lancer le TP sur ton PC
 
-Ouvre **Git Bash** (installé avec Git) : toutes les commandes ci-dessous
-(`time`, `grep`, `docker`) y fonctionnent telles quelles. Dans PowerShell,
-`time` et `grep` n'existent pas.
+Ouvre **Git Bash** (installé avec Git) pour les commandes `docker`, `grep`
+et `npm`. Attention : `time` ne marche pas dans Git Bash sur Windows, il
+appelle l'horloge Windows au lieu du chronomètre. Pour mesurer un temps,
+utilise PowerShell avec `Measure-Command { ... }` (voir exercice 2).
 
 ```bash
 cd "Documents/Dev Projects/devops-tp-dockerfile-zayd"
@@ -157,6 +158,27 @@ Measure-Command { docker stop p2 }
 docker rm -f p1 p2
 ```
 
+### Résultat mesuré sur le PC (10 décembre 2026)
+
+Premier essai : `p1` affichait bien PID 1 = `/bin/sh` et `ping` en processus
+fils, `p2` affichait PID 1 = `ping` (capture ci-dessus). Deuxième essai :
+les deux `ps` affichaient PID 1 = `ping` dans les deux boîtes, parce que le
+petit shell d'Alpine remplace parfois lui-même directement par la commande
+quand il n'a rien d'autre à faire.
+
+![Le PID 1 dans p1 et p2 au deuxième essai](ex2/capture-ps-run2.png)
+
+Mesures d'arrêt en PowerShell, deuxième essai : `p1` 3,24 secondes,
+`p2` 3,33 secondes, quasiment pareil. Normal : cette fois le PID 1 était
+`ping` dans les deux boîtes, donc le signal arrivait à `ping` dans les deux
+cas, et les 3 secondes sont surtout le temps que Docker lui-même prend pour
+faire l'arrêt. L'attente de 10 secondes du cours arrive quand le PID 1 reste
+le shell (premier essai). La règle reste vraie : utilise la forme exec,
+Docker te prévient lui-même contre la forme shell (avertissement
+`JSONArgsRecommended` au build de `ping:shell`).
+
+![Les deux mesures d'arrêt en PowerShell](ex2/capture-stop-powershell.png)
+
 ## Exercice 3 — ARG et ENV
 
 `ex3/Dockerfile` :
@@ -202,6 +224,23 @@ de l'ARG est figée dans la variable d'environnement au moment du build, donc
 elle reste visible dans le conteneur. En revanche, `APP_ENV` peut être changé
 à chaque `docker run -e` sans reconstruire l'image.
 
+### Résultat mesuré sur le PC (10 décembre 2026)
+
+- `params:1` : environnement production, « Image construite le inconnue »,
+  Alpine 3.20.10.
+- `params:2` (avec `--build-arg ALPINE_VERSION=3.19 --build-arg
+  BUILD_DATE=2026-11-12`) : production, « Image construite le 2026-11-12 »,
+  Alpine 3.19.9. Le `--build-arg` a changé l'image de base et le message
+  gravé dans l'image.
+- `params:2` avec `-e APP_ENV=recette` : environnement recette, mais la date
+  est restée 2026-11-12 et Alpine 3.19.9. La variable d'environnement change
+  au lancement sans reconstruire, la date de build est gravée dans l'image
+  et ne bouge plus.
+
+![Les trois lancers : params:1 et params:2](ex3/capture-runs-1.png)
+
+![Le lancer avec APP_ENV=recette](ex3/capture-runs-2.png)
+
 ## Exercice 4 — L'ordre des instructions et le cache
 
 L'application Node.js (`api-salles`, Express) est dans `ex4/` :
@@ -239,15 +278,17 @@ Commandes :
 ```bash
 cd ex4
 docker build -t api:lent -f Dockerfile.lent .
-# Modifiez le message dans server.js, puis :
-time docker build -t api:lent -f Dockerfile.lent .
+# Modifiez le message dans server.js, puis reconstruisez :
+docker build -t api:lent -f Dockerfile.lent .
 
 docker build -t api:rapide .
-# Modifiez à nouveau server.js, puis :
-time docker build -t api:rapide .
+# Modifiez à nouveau server.js, puis reconstruisez :
+docker build -t api:rapide .
 docker run -d --name api -p 3000:3000 api:rapide
 # Ouvrir http://localhost:3000
 ```
+
+Le temps total de chaque build s'affiche à la fin (`[+] Building Xs`).
 
 ### Pourquoi le bon ordre est plus rapide ?
 
@@ -260,6 +301,26 @@ tant que les dépendances ne changent pas : leur cache est réutilisé, et seule
 la copie du code est refaite. Règle à retenir : les instructions qui changent
 rarement d'abord, le code qui change souvent à la fin.
 
+### Résultat mesuré sur le PC (10 décembre 2026)
+
+Premiers builds : `api:lent` 27,7 secondes (téléchargement de
+`node:20-alpine` inclus), `api:rapide` 6,6 secondes. Après avoir changé le
+message de `server.js` en « API des salles v2 » et reconstruit :
+
+- `api:lent` : 5,7 secondes. Le `COPY . .` n'est pas en cache, donc
+  `npm install` est refait (4 secondes).
+- `api:rapide` : 0,8 seconde. `COPY package*.json` et `npm install` sont en
+  `CACHED`, seul le dernier `COPY . .` tourne.
+
+![Les premiers builds](ex4/capture-builds.png)
+
+![Les rebuilds après modification de server.js](ex4/capture-rebuild.png)
+
+L'API lancée avec `api:rapide` répond sur `http://localhost:3000` avec le
+nouveau message :
+
+![Le JSON de l'API avec le nouveau message](ex4/capture-api-json.png)
+
 ## Exercice 5 — Le fichier `.dockerignore`
 
 Tout le contexte de construction est envoyé au démon Docker, même les fichiers
@@ -269,8 +330,14 @@ les logs et des secrets :
 
 ```bash
 cd ex4
+mv .dockerignore .dockerignore.bak
 npm install
 mkdir -p logs && echo "debug" > logs/app.log
+echo "SECRET=fausse-cle-123" > .env
+docker build --no-cache -t api:ctx . 2>&1 | grep -i "transferring context"
+docker run --rm api:ctx ls -a /app
+# Remettre le .dockerignore et reconstruire :
+mv .dockerignore.bak .dockerignore
 docker build --no-cache -t api:ctx . 2>&1 | grep -i "transferring context"
 docker run --rm api:ctx ls -a /app
 ```
@@ -288,11 +355,26 @@ Dockerfile*
 .dockerignore
 ```
 
-Après l'avoir créé, on reconstruit et on compare : la taille du contexte
-transféré diminue fortement, et `ls -a /app` dans le conteneur ne montre plus
-`node_modules`, `logs` ni `.env`. Effet double : un build plus rapide (moins
-de données envoyées au démon) et une image plus propre, sans fichiers
-parasites ni secrets.
+Après l'avoir remis en place, on reconstruit et on compare : la taille du
+contexte transféré diminue fortement, et `ls -a /app` dans le conteneur ne
+montre plus `logs` ni `.env`. Effet double : un build plus rapide (moins de
+données envoyées au démon) et une image plus propre, sans fichiers parasites
+ni secrets.
+
+### Résultat mesuré sur le PC (10 décembre 2026)
+
+Sans `.dockerignore` (renommé temporairement en `.dockerignore.bak`, avec
+`node_modules`, `logs/app.log` et un `.env` contenant une fausse clé) :
+contexte transféré de 2,62 Mo, et `ls -a /app` dans l'image montre
+`node_modules`, `logs`, `.env` et même `.dockerignore.bak`. Avec
+`.dockerignore` remis en place : contexte de 101 octets, et `ls -a /app`
+ne montre plus que `node_modules`, `package-lock.json`, `package.json` et
+`server.js`. Le `node_modules` qui reste est celui installé par
+`npm install` pendant le build, pas celui du PC.
+
+![Le contexte sans .dockerignore : 2,62 Mo, secrets dans l'image](ex4/capture-contexte-sans.png)
+
+![Le contexte avec .dockerignore : 101 octets, image propre](ex4/capture-contexte-avec.png)
 
 ## Exercice 6 — Réduire la taille d'une image
 
@@ -342,28 +424,27 @@ l'image. Deux règles : regrouper `update` + `install` + nettoyage dans un
 seul RUN, et ajouter `--no-install-recommends` pour ne pas installer les
 paquets recommandés inutiles.
 
-## Captures d'écran à ajouter au README
+### Résultat mesuré sur le PC (10 décembre 2026)
 
-Prends ces captures sur ton PC (Git Bash + navigateur) et envoie-les moi,
-je les mets dans le repo et je les colle dans les sections ci-dessus :
+`docker images curl` :
 
-1. **Exercice 1** : le navigateur sur `http://localhost:8080` avec la page
-   « Mon premier Dockerfile », et le terminal avec `docker image inspect`
-   qui montre le label avec ton nom.
-2. **Exercice 2** : le terminal avec `docker exec p1 ps` et `docker exec p2 ps`
-   (on y voit le PID 1 différent), et les deux `time docker stop` (p1 lent,
-   p2 rapide).
-3. **Exercice 3** : le terminal avec les trois `docker run` : `params:1`,
-   `params:2` (Alpine 3.19, date 2026-11-12) et `params:2` avec
-   `-e APP_ENV=recette`.
-4. **Exercice 4** : le terminal avec les deux `time docker build` (lent puis
-   rapide, après avoir modifié `server.js`), et le navigateur sur
-   `http://localhost:3000` avec le JSON de l'API.
-5. **Exercice 5** : le terminal avec la taille du contexte avant et après
-   `.dockerignore`, et les deux `ls -a /app` (avec puis sans `node_modules`,
-   `logs` et `.env`).
-6. **Exercice 6** : le terminal avec `docker images python` (les trois
-   tailles) et `docker images curl` (gros contre léger).
+| Image      | Disk usage | Content size |
+| ---------- | ---------- | ------------ |
+| curl:gros  | 171 Mo     | 49,4 Mo      |
+| curl:leger | 130 Mo     | 32,9 Mo      |
+
+La version légère est plus petite de 41 Mo sur le disque, parce que la liste
+des paquets et les paquets recommandés ne restent pas dans l'image.
+
+![docker images curl : gros contre léger](ex6/capture-images-curl.png)
+
+## Captures d'écran
+
+Toutes les captures sont dans le repo, collées dans les sections ci-dessus :
+exercice 1 (site et label), exercice 2 (`ps` et mesures d'arrêt), exercice 3
+(les trois lancers), exercice 4 (builds, rebuilds et JSON de l'API),
+exercice 5 (contexte avant et après `.dockerignore`), exercice 6
+(`docker images curl`).
 
 ## Auteur
 
