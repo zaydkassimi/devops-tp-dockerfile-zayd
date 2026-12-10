@@ -111,6 +111,8 @@ Avec un ENTRYPOINT, les arguments donnés après le nom de l'image remplacent `C
 et sont ajoutés à l'ENTRYPOINT. L'image se comporte comme une commande que l'on
 paramètre.
 
+![Les sorties CMD seul et ENTRYPOINT + CMD](ex2/capture-cmd-entry.png)
+
 |                                  | Sans argument au run       | Avec arguments au run              |
 | -------------------------------- | -------------------------- | ---------------------------------- |
 | CMD seul                         | Exécute CMD                | Les arguments remplacent CMD       |
@@ -135,20 +137,25 @@ docker exec p2 ps
 ```
 
 Résultat attendu : dans `p1`, le PID 1 est `/bin/sh`, et `ping` est un processus
-fils. Dans `p2`, le PID 1 est directement `ping`. Conséquence sur l'arrêt :
+fils. Dans `p2`, le PID 1 est directement `ping`.
 
-```bash
-time docker stop p1
-time docker stop p2
-docker rm -f p1 p2
-```
+![Le PID 1 dans p1 (shell) et dans p2 (exec)](ex2/capture-ps.png)
 
-Résultat attendu : `p2` s'arrête presque tout de suite, parce que le signal
+Conséquence sur l'arrêt : `p2` s'arrête presque tout de suite, parce que le signal
 SIGTERM envoyé par `docker stop` arrive directement sur `ping` (PID 1).
 Pour `p1`, le signal arrive sur le shell, qui ne le transmet pas à `ping` :
 Docker attend le délai de grâce (10 secondes par défaut) puis force l'arrêt
 (SIGKILL). C'est pour ça qu'on préfère la forme exec : le conteneur reçoit
 les signaux, s'arrête vite et proprement.
+
+Pour mesurer l'arrêt, `time` ne marche pas dans Git Bash sur Windows : il
+appelle l'horloge Windows au lieu du chronomètre. Mesure avec PowerShell :
+
+```powershell
+Measure-Command { docker stop p1 }
+Measure-Command { docker stop p2 }
+docker rm -f p1 p2
+```
 
 ## Exercice 3 — ARG et ENV
 
