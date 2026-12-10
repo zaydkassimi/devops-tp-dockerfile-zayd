@@ -9,6 +9,22 @@ ordre des instructions et cache, `.dockerignore`, et réduction de la taille des
 > se téléchargent normalement : les tailles du tableau de l'exercice 6 ont été
 > mesurées sur la VM avec `docker pull` puis `docker images`.
 
+## Lancer le TP sur ton PC
+
+Ouvre **Git Bash** (installé avec Git) : toutes les commandes ci-dessous
+(`time`, `grep`, `docker`) y fonctionnent telles quelles. Dans PowerShell,
+`time` et `grep` n'existent pas.
+
+```bash
+cd "Documents/Dev Projects/devops-tp-dockerfile-zayd"
+git pull origin main
+```
+
+Ensuite, fais les exercices dans l'ordre, un par un : chaque section ci-dessous
+donne les commandes exactes et le résultat attendu. Quand un exercice est fini,
+nettoie avec `docker rm -f <nom>` avant de passer au suivant. Les captures
+d'écran à prendre pour le README sont listées tout en bas.
+
 ## Structure
 
 - `ex1/` : premier Dockerfile, page web statique servie par nginx.
@@ -24,7 +40,7 @@ Le site est dans `ex1/site/index.html`, le Dockerfile dans `ex1/Dockerfile` :
 
 ```dockerfile
 FROM nginx:alpine
-LABEL org.opencontainers.image.authors="votre.nom@exemple.ma"
+LABEL org.opencontainers.image.authors="Zayd Kassimi"
 COPY site/ /usr/share/nginx/html/
 EXPOSE 80
 ```
@@ -91,23 +107,38 @@ paramètre.
 | ENTRYPOINT seul                  | Exécute ENTRYPOINT         | Arguments ajoutés à ENTRYPOINT     |
 | ENTRYPOINT + CMD                 | ENTRYPOINT suivi de CMD    | ENTRYPOINT suivi des arguments     |
 
-### 2.3 Forme exec ou forme shell (`ex2/Dockerfile.shell`)
+### 2.3 Forme exec ou forme shell (`ex2/Dockerfile.shell` et `ex2/Dockerfile.exec`)
+
+La forme shell (`CMD ping localhost`) lance en réalité
+`/bin/sh -c "ping localhost"` : le PID 1 est le shell, pas `ping`.
+La forme exec (`CMD ["ping", "localhost"]`) lance `ping` directement en PID 1.
+Pour comparer, on construit les deux images et on lance deux conteneurs :
 
 ```bash
+cd ex2
 docker build -t ping:shell -f Dockerfile.shell .
+docker build -t ping:exec -f Dockerfile.exec .
 docker run -d --name p1 ping:shell
+docker run -d --name p2 ping:exec
 docker exec p1 ps
-# Mesurer le temps d'arrêt
+docker exec p2 ps
+```
+
+Résultat attendu : dans `p1`, le PID 1 est `/bin/sh`, et `ping` est un processus
+fils. Dans `p2`, le PID 1 est directement `ping`. Conséquence sur l'arrêt :
+
+```bash
 time docker stop p1
+time docker stop p2
 docker rm -f p1 p2
 ```
 
-La forme exec (`CMD ["ping", "localhost"]`) lance `ping` directement en PID 1 :
-le conteneur reçoit les signaux (SIGTERM) et s'arrête vite. La forme shell
-(`CMD ping localhost`) lance en réalité `/bin/sh -c "ping localhost"` : le PID 1
-est le shell, pas `ping`, donc le signal n'est pas transmis à `ping` et
-`docker stop` doit attendre le délai avant de forcer l'arrêt. C'est pour ça
-qu'on préfère la forme exec.
+Résultat attendu : `p2` s'arrête presque tout de suite, parce que le signal
+SIGTERM envoyé par `docker stop` arrive directement sur `ping` (PID 1).
+Pour `p1`, le signal arrive sur le shell, qui ne le transmet pas à `ping` :
+Docker attend le délai de grâce (10 secondes par défaut) puis force l'arrêt
+(SIGKILL). C'est pour ça qu'on préfère la forme exec : le conteneur reçoit
+les signaux, s'arrête vite et proprement.
 
 ## Exercice 3 — ARG et ENV
 
@@ -293,6 +324,29 @@ même couche, donc les fichiers temporaires ne sont jamais conservés dans
 l'image. Deux règles : regrouper `update` + `install` + nettoyage dans un
 seul RUN, et ajouter `--no-install-recommends` pour ne pas installer les
 paquets recommandés inutiles.
+
+## Captures d'écran à ajouter au README
+
+Prends ces captures sur ton PC (Git Bash + navigateur) et envoie-les moi,
+je les mets dans le repo et je les colle dans les sections ci-dessus :
+
+1. **Exercice 1** : le navigateur sur `http://localhost:8080` avec la page
+   « Mon premier Dockerfile », et le terminal avec `docker image inspect`
+   qui montre le label avec ton nom.
+2. **Exercice 2** : le terminal avec `docker exec p1 ps` et `docker exec p2 ps`
+   (on y voit le PID 1 différent), et les deux `time docker stop` (p1 lent,
+   p2 rapide).
+3. **Exercice 3** : le terminal avec les trois `docker run` : `params:1`,
+   `params:2` (Alpine 3.19, date 2026-11-12) et `params:2` avec
+   `-e APP_ENV=recette`.
+4. **Exercice 4** : le terminal avec les deux `time docker build` (lent puis
+   rapide, après avoir modifié `server.js`), et le navigateur sur
+   `http://localhost:3000` avec le JSON de l'API.
+5. **Exercice 5** : le terminal avec la taille du contexte avant et après
+   `.dockerignore`, et les deux `ls -a /app` (avec puis sans `node_modules`,
+   `logs` et `.env`).
+6. **Exercice 6** : le terminal avec `docker images python` (les trois
+   tailles) et `docker images curl` (gros contre léger).
 
 ## Auteur
 
