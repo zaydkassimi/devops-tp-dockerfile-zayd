@@ -1,13 +1,6 @@
 # TP Dockerfile — Zayd Kassimi
 
-Travaux pratiques DevOps : écrire de bons Dockerfiles. Six exercices qui montrent
-comment fonctionne un Dockerfile : image de base, CMD et ENTRYPOINT, ARG et ENV,
-ordre des instructions et cache, `.dockerignore`, et réduction de la taille des images.
 
-> Les commandes ci-dessous se lancent sur un PC avec Docker Desktop. Sur la VM Muse,
-> les conteneurs ne peuvent pas démarrer (limitation du sandbox), mais les images
-> se téléchargent normalement : les tailles du tableau de l'exercice 6 ont été
-> mesurées sur la VM avec `docker pull` puis `docker images`.
 
 
 ## Structure
