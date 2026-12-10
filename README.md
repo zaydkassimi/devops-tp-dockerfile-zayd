@@ -56,6 +56,16 @@ docker image inspect --format "{{.Config.Labels}}" monsite:1.0
 docker rm -f site
 ```
 
+### Résultat
+
+Le site servi par nginx sur `http://localhost:8080` :
+
+![Le site servi par nginx sur localhost:8080](ex1/capture-site.png)
+
+Le label avec le nom de l'auteur :
+
+![Le label avec le nom de l'auteur](ex1/capture-label.png)
+
 ### Pourquoi le conteneur démarre-t-il nginx sans CMD ni ENTRYPOINT ?
 
 Parce que l'image de base `nginx:alpine` définit déjà les deux. Vérifié avec
